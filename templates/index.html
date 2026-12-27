@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Generate a local climate report from NOAA weather station data by U.S. ZIP code.">
+  <title>Local Climate Report</title>
+  <link rel="icon" type="image/webp" href="{{ url_for('static', filename='forest.webp') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <script defer src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap nav">
+      <a class="wordmark" href="{{ url_for('index') }}"><span class="mark" aria-hidden="true">◒</span> Local Climate Report</a>
+      <a class="source-link" href="{{ url_for('source') }}">Download source code <span aria-hidden="true">↓</span></a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero" aria-labelledby="headline">
+      <div class="hero-content">
+        <h1 id="headline">How has your <em>local climate</em> changed?</h1>
+        <p class="intro">Enter a U.S. ZIP code to get a report on long-term temperature, precipitation, and seasonal trends using nearby NOAA weather records.</p>
+        <form id="zip-form" data-endpoint="{{ url_for('start') }}">
+          <label for="zip">U.S. ZIP code</label>
+          <div class="form-row">
+            <input id="zip" name="zip" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="5"
+              pattern="[0-9]{5}" placeholder="60016" aria-describedby="zip-hint" required>
+            <button type="submit" id="submit">Generate report <span aria-hidden="true">→</span></button>
+          </div>
+          <p id="zip-hint" class="hint">Use five digits, including any leading zero.</p>
+        </form>
+        <noscript><p class="error">Enable JavaScript to generate a report from this page.</p></noscript>
+        <p id="status" role="status" aria-live="polite" class="status" hidden></p>
+        <a class="chat-link" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="hero-photo" aria-hidden="true">
+        <img src="{{ url_for('static', filename='forest.webp') }}" width="900" height="1350" alt="">
+      </div>
+    </section>
+
+    <section id="results" class="results" aria-labelledby="place" hidden>
+      <p class="eyebrow" id="period"></p>
+      <h2 id="place" tabindex="-1"></h2>
+      <p id="signal" class="result-signal"></p>
+      <dl class="metrics">
+        <div><dt>Weather station</dt><dd id="station"></dd></div>
+        <div><dt>Distance from ZIP location</dt><dd id="distance"></dd></div>
+        <div><dt>Annual temperature trend</dt><dd id="trend"></dd></div>
+      </dl>
+      <div class="actions">
+        <a class="button primary" id="word">Download Word report <span aria-hidden="true">↓</span></a>
+        <a class="button secondary" id="package">Download full package <span aria-hidden="true">↓</span></a>
+        <a class="button secondary" id="pdf" hidden>Download PDF <span aria-hidden="true">↓</span></a>
+      </div>
+      <p class="hint">The full package includes the report, charts, station data, results, review checklist, and source code. Download it before leaving.</p>
+      <div class="chat-panel">
+        <h3>Discuss your results in ChatGPT</h3>
+        <p>Open ChatGPT to sign in or use your existing session. Copy the report prompt below, then paste it into a chat.</p>
+        <div class="actions">
+          <button class="button secondary" type="button" id="copy-prompt">Copy report prompt</button>
+          <a class="button secondary" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT <span aria-hidden="true">↗</span></a>
+          <a class="button secondary" id="json">Download results JSON <span aria-hidden="true">↓</span></a>
+        </div>
+        <p id="copy-status" class="hint" role="status"></p>
+        <textarea id="prompt" rows="5" aria-label="ChatGPT report prompt" readonly hidden></textarea>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap footer">
+    <p>Weather observations from <a href="https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily">NOAA GHCN-Daily</a>. ZIP lookup by <a href="https://www.zippopotam.us/">Zippopotam.us</a>.</p>
+    <p>Reports use the nearest suitable station and reflect its coverage of the area.</p>
+  </footer>
+</body>
+</html>

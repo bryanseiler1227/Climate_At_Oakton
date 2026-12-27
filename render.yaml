@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: local-climate-report
+    runtime: python
+    plan: free
+    buildCommand: python -m pip install -r requirements-web.txt
+    startCommand: gunicorn --workers 1 --threads 4 --bind "0.0.0.0:${PORT:-10000}" web_app:app
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.12
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
