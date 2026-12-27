@@ -61,9 +61,8 @@ def generate_report(job, out, provider, progress):
         site, station, res, os.environ.get("REPORT_AUTHOR") or "Author", os.environ.get("REPORT_AFFILIATION", ""),
         heights[1] - heights[0] if heights else None, log)
     if provider:
-        progress(f"Researching {site.name} and writing recommendations with ChatGPT…")
         try:
-            ctx.llm = llm.write_sections(ctx, provider)
+            ctx.llm = llm.write_sections(ctx, provider, say=lambda message: progress(message.strip()))
         except Exception as exc:
             raise providers.LLMError("ChatGPT could not finish the research. Check your connection and plan access, "
                                      "then retry or select general recommendations.") from exc
