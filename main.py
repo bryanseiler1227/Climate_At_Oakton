@@ -21,10 +21,6 @@ except ModuleNotFoundError as e:
 MAX_STATIONS = 12       # stop after this many stations fail the data check, at each record length
 
 
-class NoUsableStation(ValueError):
-    pass
-
-
 def load_env():
     """Settings come from .env; .env.example supplies the defaults."""
     for f in (ROOT / ".env", ROOT / ".env.example"):
@@ -103,22 +99,9 @@ def choose_provider(args):
 def choose_site(args, provider):
     query = args.location
     while True:
-        query = query or input("\nEnter a U.S. ZIP code, place name, or coordinates: ").strip()
+        query = query or input("\nWhich forest preserve, park, or natural area? ").strip()
         if not query:
             continue
-        query = query.strip()
-        if location.ZIP_CODE.fullmatch(query):
-            try:
-                site = location.lookup_zip(query)
-            except location.UnknownZIP as exc:
-                if args.yes:
-                    raise
-                print(exc)
-                query = None
-                continue
-            if args.name:
-                site.name = args.name
-            return site
         point = location.parse_coordinates(query)
         if point:
             name = args.name or ("" if args.yes else input("What should the report call this place? ").strip())
@@ -185,22 +168,27 @@ def choose_station(site, end, spans, yes):
             return c, df, start, log + tries
         log.append(f"No station within {stations.RADII[-1]} miles had a reliable {span}-year record.")
         print(f"  {log[-1]}")
-    raise NoUsableStation("No usable station found for this place.")
+    sys.exit("No usable station found for this place.")
 
 
-def report_slug(site):
-    return re.sub(r"[^a-z0-9]+", "_", site.name.lower()).strip("_") or "site"
+def main():
+    ap = argparse.ArgumentParser(description="Generate a local climate report from NOAA data.")
+    ap.add_argument("location", nargs="?", help="place name, or 'lat, lon'")
+    ap.add_argument("--name", help="what the report should call the place")
+    ap.add_argument("--end", type=int, default=date.today().year - 1, help="last year to analyze (default: last full year)")
+    ap.add_argument("--no-llm", action="store_true", help="same as --provider none")
+    ap.add_argument("--provider", choices=["chatgpt", "claude", "none"], help="who writes the recommendations (overrides the saved choice)")
+    ap.add_argument("--yes", action="store_true", help="accept the first match and first good station")
+    args = ap.parse_args()
+    load_env()
 
-
-def generate_report(site, end, out, *, provider=None, yes=True, progress=lambda message: None):
-    """Run the station analysis and write the same package for CLI and web users."""
+    provider = choose_provider(args)
+    site = choose_site(args, provider)
     print(f"\n{site.name}  ({site.lat:.3f}, {site.lon:.3f})")
-    progress("Finding a nearby NOAA station with a long, complete record…")
-    station, df, start, log = choose_station(site, end, (50, 40, 30), yes)
+    station, df, start, log = choose_station(site, args.end, (50, 40, 30), args.yes)
 
-    progress("Analyzing the weather record and checking trends…")
-    print(f"\nRunning the tests on {station.label}, {start}-{end}...")
-    res = analysis.run(df, start, end, site.southern)
+    print(f"\nRunning the tests on {station.label}, {start}-{args.end}...")
+    res = analysis.run(df, start, args.end, site.southern)
     heights = location.elevations_ft([(site.lat, site.lon), (station.lat, station.lon)])
     ctx = narrative.Context(
         site, station, res, os.environ.get("REPORT_AUTHOR") or "Author", os.environ.get("REPORT_AFFILIATION", ""),
@@ -220,33 +208,16 @@ def generate_report(site, end, out, *, provider=None, yes=True, progress=lambda 
     if error:
         print(f"\nNOTE: recommendations will be generic ({error}).")
 
-    progress("Drawing charts and packaging the report…")
+    slug = re.sub(r"[^a-z0-9]+", "_", site.name.lower()).strip("_") or "site"
+    out = ROOT / "outputs" / slug
     out.mkdir(parents=True, exist_ok=True)
     print("\nDrawing figures and writing the report...")
     figs = figures.make_all(res, site.name, station.label, out / "figures")
-    path = report.write_docx(narrative.build(ctx), figs, ctx, out / f"Climate_at_{report_slug(site)}.docx")
+    path = report.write_docx(narrative.build(ctx), figs, ctx, out / f"Climate_at_{slug}.docx")
     pdf = report.to_pdf(path)
     report.write_checklist(ctx, ctx.llm, error, out / "review_checklist.md")
     df.to_csv(out / "station_data.csv", index=False)
     (out / "results.json").write_text(json.dumps(narrative.facts(ctx), indent=2, ensure_ascii=False), encoding="utf-8")
-    return path, pdf
-
-
-def main():
-    ap = argparse.ArgumentParser(description="Generate a local climate report from NOAA data.")
-    ap.add_argument("location", nargs="?", help="five-digit U.S. ZIP code, place name, or 'lat, lon'")
-    ap.add_argument("--name", help="what the report should call the place")
-    ap.add_argument("--end", type=int, default=date.today().year - 1, help="last year to analyze (default: last full year)")
-    ap.add_argument("--no-llm", action="store_true", help="same as --provider none")
-    ap.add_argument("--provider", choices=["chatgpt", "claude", "none"], help="who writes the recommendations (overrides the saved choice)")
-    ap.add_argument("--yes", action="store_true", help="accept the first match and first good station")
-    args = ap.parse_args()
-    load_env()
-
-    provider = choose_provider(args)
-    site = choose_site(args, provider)
-    out = ROOT / "outputs" / report_slug(site)
-    path, pdf = generate_report(site, args.end, out, provider=provider, yes=args.yes)
     print(f"\nDone. Everything is in {out}")
     print(f"  Report:    {path.name}" + (f" and {pdf.name}" if pdf else ""))
     print("  Checklist: review_checklist.md  (read this before sharing the report)")
@@ -257,7 +228,5 @@ if __name__ == "__main__":
         main()
     except (KeyboardInterrupt, EOFError):
         sys.exit("\nStopped.")
-    except (location.UnknownZIP, NoUsableStation) as e:
-        sys.exit(str(e))
     except ConnectionError as e:
         sys.exit(f"\nA download failed. Check your internet connection and try again.\n{e}")

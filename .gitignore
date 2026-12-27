@@ -2,6 +2,7 @@
 .venv/
 __pycache__/
 .cache/
+.climate-account/
 outputs/
 .pytest_cache/
 .playwright-mcp/

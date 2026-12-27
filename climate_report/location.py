@@ -1,8 +1,11 @@
 """Turn what the user typed into a named point on the map."""
+import gzip
 import json
 import math
 import re
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 
 from .net import fetch
 
@@ -19,10 +22,14 @@ class Site:
     lat: float
     lon: float
     address: str = ""
+    zip_code: str = ""
+    coordinate_source: str = ""
 
     @property
     def noun(self):
         """The word the report uses for the place ('campus' in the Oakton paper)."""
+        if self.zip_code:
+            return "area"
         n = self.name.lower()
         for words, noun in [
             (("college", "university", "campus", "school"), "campus"),
@@ -56,31 +63,54 @@ def parse_coordinates(text):
     return None
 
 
+@lru_cache(maxsize=1)
+def zip_points():
+    """GEOID and internal points from the 2024 Census national ZCTA Gazetteer."""
+    points = {}
+    with gzip.open(Path(__file__).with_name("zcta_2024.csv.gz"), "rt") as rows:
+        for line in rows:
+            code, lat, lon = line.split(",")
+            points[code] = float(lat), float(lon)
+    return points
+
+
 def lookup_zip(postal_code):
     """Resolve a five-digit U.S. ZIP code to its representative location."""
     if not ZIP_CODE.fullmatch(postal_code):
         raise ValueError("Enter a five-digit U.S. ZIP code.")
+    census = zip_points().get(postal_code)
     try:
         body = fetch(f"https://api.zippopotam.us/us/{postal_code}", timeout=15)
     except ConnectionError as exc:
+        if census:
+            return Site(f"ZIP {postal_code}", *census, f"{postal_code}, USA", postal_code, "2024 Census ZCTA")
         response = getattr(exc.__cause__, "response", None)
         if response is not None and response.status_code == 404:
             raise UnknownZIP(f"No mapped location was found for ZIP code {postal_code}.") from None
         raise
     try:
-        places = json.loads(body)["places"]
+        response = json.loads(body)
+        if response.get("post code", postal_code) != postal_code:
+            raise ValueError("Mismatched ZIP code")
+        places = response["places"]
         place = places[0]
         city, state = place["place name"], place["state abbreviation"]
-        point = float(place["latitude"]), float(place["longitude"])
+        point = census or (float(place["latitude"]), float(place["longitude"]))
         if not (-90 <= point[0] <= 90 and -180 <= point[1] <= 180):
             raise ValueError("Invalid ZIP coordinates")
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         raise ConnectionError("The ZIP code directory returned an unusable location.") from exc
-    return Site(f"{city}, {state} ({postal_code})", *point, f"{city}, {state} {postal_code}, USA")
+    source = "2024 Census ZCTA" if census else "Zippopotam.us"
+    return Site(f"{city}, {state} ({postal_code})", *point, f"{city}, {state} {postal_code}, USA", postal_code, source)
 
 
 def geocode(query):
     """Look a place up in OpenStreetMap. Returns up to five Sites."""
+    if ZIP_CODE.fullmatch(query.strip()):
+        try:
+            return [lookup_zip(query.strip())]
+        except UnknownZIP:
+            return []
     rows = json.loads(fetch("https://nominatim.openstreetmap.org/search",
                             {"q": query, "format": "jsonv2", "limit": 5, "accept-language": "en"}))
     return [Site(r.get("name") or r["display_name"].split(",")[0],

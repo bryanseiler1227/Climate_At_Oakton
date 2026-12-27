@@ -13,7 +13,11 @@
   <header class="site-header">
     <div class="wrap nav">
       <a class="wordmark" href="{{ url_for('index') }}"><span class="mark" aria-hidden="true">◒</span> Local Climate Report</a>
-      <a class="source-link" href="{{ url_for('source') }}">Download source code <span aria-hidden="true">↓</span></a>
+      {% if account %}
+        <form action="/api/account/disconnect" method="post"><button class="secondary button">Disconnect ChatGPT</button></form>
+      {% elif enabled %}
+        <a class="source-link" data-oai-siwc-button href="/api/account/connect">Sign in with ChatGPT</a>
+      {% endif %}
     </div>
   </header>
 
@@ -21,19 +25,28 @@
     <section class="hero" aria-labelledby="headline">
       <div class="hero-content">
         <h1 id="headline">How has your <em>local climate</em> changed?</h1>
-        <p class="intro">Enter a U.S. ZIP code to get a report on long-term temperature, precipitation, and seasonal trends using nearby NOAA weather records.</p>
+        <p class="intro">Enter a U.S. ZIP code for a climate report based on nearby NOAA records. Download the Word report, station data and the R code used for your analysis.</p>
+        {% if failed %}<p class="error" role="alert">ChatGPT sign-in failed or was canceled. Please try again.</p>{% endif %}
+        {% if account and not linked %}<p class="error">Connected for identity only. Reconnect to authorize plan usage.</p>{% endif %}
         <form id="zip-form" data-endpoint="{{ url_for('start') }}">
           <label for="zip">U.S. ZIP code</label>
-          <div class="form-row">
-            <input id="zip" name="zip" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="5"
-              pattern="[0-9]{5}" placeholder="60016" aria-describedby="zip-hint" required>
-            <button type="submit" id="submit">Generate report <span aria-hidden="true">→</span></button>
-          </div>
-          <p id="zip-hint" class="hint">Use five digits, including any leading zero.</p>
+          <input id="zip" name="zip" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="5"
+            pattern="[0-9]{5}" placeholder="60016" required>
+          {% if linked or codex %}
+          <label for="mode">Recommendations</label>
+          <select id="mode" name="mode">
+            {% if linked %}<option value="linked">Linked ChatGPT account</option>{% endif %}
+            {% if codex %}<option value="codex">ChatGPT via local Codex</option>{% endif %}
+            <option value="general">General recommendations</option>
+          </select>
+          <p class="hint" id="plan">ChatGPT uses your plan to research this ZIP code and write recommendations from the station results. <a href="https://chatgpt.com/codex/settings/usage" target="_blank" rel="noreferrer">Manage usage</a></p>
+          {% else %}
+          <p class="hint">This report includes general recommendations.{% if enabled %} Sign in for local research and recommendations.{% endif %}</p>
+          {% endif %}
+          <button type="submit" id="submit">Generate report <span aria-hidden="true">→</span></button>
         </form>
         <noscript><p class="error">Enable JavaScript to generate a report from this page.</p></noscript>
         <p id="status" role="status" aria-live="polite" class="status" hidden></p>
-        <a class="chat-link" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT <span aria-hidden="true">↗</span></a>
       </div>
       <div class="hero-photo" aria-hidden="true">
         <img src="{{ url_for('static', filename='forest.webp') }}" width="900" height="1350" alt="">
@@ -49,29 +62,21 @@
         <div><dt>Distance from ZIP location</dt><dd id="distance"></dd></div>
         <div><dt>Annual temperature trend</dt><dd id="trend"></dd></div>
       </dl>
+      <details><summary>How this station was selected</summary><p id="selection"></p></details>
       <div class="actions">
-        <a class="button primary" id="word">Download Word report <span aria-hidden="true">↓</span></a>
-        <a class="button secondary" id="package">Download full package <span aria-hidden="true">↓</span></a>
+        <a class="button primary" id="package">Report, R code &amp; data (.zip) <span aria-hidden="true">↓</span></a>
+        <a class="button secondary" id="word">Word report <span aria-hidden="true">↓</span></a>
+        <a class="button secondary" id="script">Download R code <span aria-hidden="true">↓</span></a>
+        <a class="button secondary" id="data">Station data (.csv) <span aria-hidden="true">↓</span></a>
         <a class="button secondary" id="pdf" hidden>Download PDF <span aria-hidden="true">↓</span></a>
       </div>
-      <p class="hint">The full package includes the report, charts, station data, results, review checklist, and source code. Download it before leaving.</p>
-      <div class="chat-panel">
-        <h3>Discuss your results in ChatGPT</h3>
-        <p>Open ChatGPT to sign in or use your existing session. Copy the report prompt below, then paste it into a chat.</p>
-        <div class="actions">
-          <button class="button secondary" type="button" id="copy-prompt">Copy report prompt</button>
-          <a class="button secondary" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT <span aria-hidden="true">↗</span></a>
-          <a class="button secondary" id="json">Download results JSON <span aria-hidden="true">↓</span></a>
-        </div>
-        <p id="copy-status" class="hint" role="status"></p>
-        <textarea id="prompt" rows="5" aria-label="ChatGPT report prompt" readonly hidden></textarea>
-      </div>
+      <p class="hint">Unzip the package and run <code>Rscript climate_analysis.R</code> with <code>station_data.csv</code> beside it to reproduce the statistics. The ZIP also includes figures, results and a review checklist.</p>
     </section>
   </main>
 
   <footer class="wrap footer">
     <p>Weather observations from <a href="https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily">NOAA GHCN-Daily</a>. ZIP lookup by <a href="https://www.zippopotam.us/">Zippopotam.us</a>.</p>
-    <p>Reports use the nearest suitable station and reflect its coverage of the area.</p>
+    <p>ZIP area points from the <a href="https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html">U.S. Census Bureau</a>.</p>
   </footer>
 </body>
 </html>

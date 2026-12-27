@@ -3,28 +3,34 @@
 Enter a U.S. ZIP code, or name a forest preserve, park, or campus. The program finds the best nearby weather station, runs the tests from
 *Climate at Oakton College* on its record, and writes a report in the same format.
 
-## Website
+## Run the ZIP report website on your computer
 
-From the project folder on macOS or Linux:
+Install Python 3.10 or newer and [R](https://cran.r-project.org/). Verify that `Rscript --version` works. From the project folder on macOS or Linux, run
 
 ```sh
+python3 -m venv .venv
+source .venv/bin/activate
 python -m pip install -r requirements-web.txt
-python -m flask --app web_app run
+python web_app.py
 ```
 
-Open [localhost:5000](http://127.0.0.1:5000), enter a five-digit U.S. ZIP code, and select **Generate report**. The report uses the ZIP directory's representative location. ZIP codes without a mapped location or areas without a suitable NOAA record return an explanation. The first report on a fresh server may take a few minutes while it downloads NOAA's station catalogs.
+Open [127.0.0.1:8000](http://127.0.0.1:8000), enter five digits including any leading zero, and generate a report. The first run downloads the NOAA station catalogs. ZIPs with no geographic match or usable station return an explanation.
 
-The site shows the main finding, station, and temperature trend. Download the Word report or a ZIP with all generated files, including the charts, station data, results, checklist, and a copy of the source code. A standalone source ZIP is also available at the top of the page. Generated files are temporary. Download them when the report is ready. PDFs are included if LibreOffice is available on the server.
+The site uses a representative point from the [2024 Census ZIP Code Tabulation Area Gazetteer](https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_zcta_national.zip). The bundled compressed table contains GEOID, INTPTLAT and INTPTLONG. Zippopotam.us provides postal names and fallback points. A ZIP point may differ from an exact location such as a mountain summit. Nearby ZIP codes can share a qualifying station. Expand the station details to check the location, distance, elevation difference when available, and rejected stations.
 
-The website generates reports with generic recommendations. Visitors can copy their populated report prompt and open ChatGPT to sign in on chatgpt.com and discuss the results. [OpenAI's website sign-in integration](https://developers.openai.com/siwc/website) is limited to approved partners and requires a registered client and callback URL. The existing Codex sign-in is available in the local CLI.
+**ChatGPT.** The local website detects a ChatGPT session through Codex, like Peer Reviewly. For a direct connection select **Sign in with ChatGPT**, complete the OpenAI sign-in and authorize plan usage. The local app stores encrypted credentials in `.climate-account` using a key held in the browser session. Disconnect a linked account before clearing its cookies. Codex sign-in is managed independently through the CLI. Use the local version only on a trusted single-user machine and keep it bound to the loopback address.
 
-### Deploy from GitHub
+With either ChatGPT option, generating a report sends the ZIP location and calculated facts to ChatGPT for web research and recommendations using your plan. A research failure is shown on the page. Select **General recommendations** to run without AI. Review the checklist before sharing any report.
 
-Put this folder at the root of a GitHub repository and connect it to a Python web host. [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site) serves static files, while this application runs Python to generate reports. The included [Render Blueprint](https://render.com/docs/infrastructure-as-code) defines a web service. In Render, choose **New → Blueprint** and select the GitHub repository and branch containing `render.yaml`.
+**Download and reproduce.** Save the ZIP when the report is ready. It includes the Word report, figures, review checklist, results JSON, station observations, the exact R script executed for this run and its output tables. An optional PDF is included when LibreOffice is installed. Unzip the package and run `Rscript climate_analysis.R` from the extracted folder. The script uses base R to rebuild `r_results/annual_series.csv`, `trends.csv` and `coverage.csv` from `station_data.csv`. Python handles station selection, NOAA quality flags, LOESS smoothing, figures and document assembly. The CLI retains the original Python statistics workflow.
 
-Keep one server process and one instance for this version. It queues report jobs in that process, runs one report at a time, and holds downloads in temporary storage. A server restart clears pending jobs and downloads. Use another worker design and shared storage before scaling beyond one instance.
+### Hosted service
 
-## Set up (once)
+The Docker configuration installs Python and R. Use the Render Blueprint on the `zip-code-website` branch and a single web instance. The server processes one report at a time. Files are temporary, available to the requesting browser for up to an hour, and cleared on restart. Hosted mode offers general reports by default. It has no access to a visitor's local Codex login.
+
+[Hosted ChatGPT plan access](https://developers.openai.com/siwc/token-sharing-open-source) requires OpenAI approval. For an approved client with plan usage, configure `CLIMATE_ORIGIN` as the exact public HTTPS origin, register its `/auth/callback` URL, and set `OPENAI_CLIENT_ID` and, for a confidential client using client_secret_post, `OPENAI_CLIENT_SECRET` in the hosting service. Hosted credentials are temporary. The local registration flow is only enabled by the loopback launcher.
+
+## Original Python CLI setup
 
 Needs Python 3.10 or newer. Open this folder in VS Code, then in the terminal:
 
@@ -55,7 +61,7 @@ This sign-in is for the local CLI.
 Paste an Anthropic API key (from https://platform.claude.com) after `ANTHROPIC_API_KEY=` in `.env`. It is billed separately from a
 Claude subscription. You can also choose neither, and the recommendations will be generic.
 
-## Run
+## Run the CLI
 
 Press **F5** in VS Code (pick `.venv` as the interpreter if asked), or:
 

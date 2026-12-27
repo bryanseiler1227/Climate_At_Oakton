@@ -475,6 +475,10 @@ def build(c):
 
     h1("Methods")
     miss = r.notes["missing_years"]
+    if c.site.zip_code:
+        p(f"The reference point for ZIP {c.site.zip_code} was taken from {c.site.coordinate_source} "
+          f"({c.site.lat:.4f}, {c.site.lon:.4f}). The observations describe the selected weather station, "
+          "which may also serve nearby ZIP codes.")
     p("Data were obtained from the National Centers for Environmental Information (NCEI), which makes historical climate records "
       "publicly available. The dataset is sourced from the National Oceanic and Atmospheric Administration (NOAA) station at "
       f"{c.station.label}, station identifier GHCND:{c.station.station_id}. Variables requested included daily minimum temperature "
@@ -488,7 +492,11 @@ def build(c):
          f"{r.notes['temp_years']} of {r.notes['years']} years met this standard for temperature; the excluded years were {join(map(str, miss))}. ")
       + "Daily average temperature was calculated as (TMAX + TMIN) / 2, consistent with standard practice. All temperature values are "
         "reported in degrees Fahrenheit. Heavy precipitation events were defined as days recording 1.00 inch or more of precipitation.",
-      "Data analysis and visualization were performed in Python, replicating the R analysis developed for Climate at Oakton College "
+      ("R computed the annual and seasonal series and linear regressions. Python produced the LOESS curves, figures and report. "
+       "These methods follow the analysis developed for Climate at Oakton College "
+       if r.notes.get("r_analysis") else
+       "Data analysis and visualization were performed in Python, replicating the R analysis developed for Climate at Oakton College ")
+      +
       "(Seiler, 2026). The paper utilizes two analytical methods. Linear regression was used to quantify the long-term rate of change "
       f"and produce a single slope interpretable as degrees Fahrenheit of change per year, which then served as the basis for {P} "
       "projections. Locally Estimated Scatterplot Smoothing (LOESS) was applied as a visualization technique to reveal nonlinear "
@@ -661,6 +669,9 @@ def facts(c):
     return {
         "site": c.name, "address": c.site.address, "coordinates": [round(c.site.lat, 3), round(c.site.lon, 3)],
         "station": c.station.label, "station_distance_miles": round(c.station.distance), "period": c.period,
+        "station_id": c.station.station_id, "station_coordinates": [c.station.lat, c.station.lon],
+        "station_selection": c.search_log, "elevation_difference_ft": c.elevation_gap,
+        "zip": c.site.zip_code, "coordinate_source": c.site.coordinate_source,
         "primary_signal": signal(r), "decile_pattern": decile_pattern(r),
         "annual_average_temperature": one(r.annual, "F"), "recent_average_temperature": one(r.recent, "F"),
         "cold_threshold_5th_percentile": one(r.cold, "F"), "heat_threshold_95th_percentile": one(r.heat, "F"),
