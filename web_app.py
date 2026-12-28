@@ -244,7 +244,11 @@ def create_app(*, local=False, storage=None):
 
 
 if __name__ == "__main__":
-    from gunicorn.app.wsgiapp import run as serve
-    import sys
-    sys.argv = ["gunicorn", "--bind", "127.0.0.1:8000", "--threads", "4", "web_app:create_app(local=True)"]
-    serve()
+    import logging
+
+    # Keep OAuth callback query strings out of local access logs.
+    logging.getLogger("werkzeug").setLevel(logging.WARNING)
+    # macOS can abort a forked worker when a download reads system proxy settings.
+    app = create_app(local=True)
+    print("Open http://127.0.0.1:8000/ to generate a climate report.", flush=True)
+    app.run(host="127.0.0.1", port=8000, threaded=True, debug=False, use_reloader=False)
